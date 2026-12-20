@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: on Classic Forever, a new character's first visit to a banker still ended in "Embolsao: ADDON_ACTION_FORBIDDEN -- PurchaseBankTab()": the game didn't get to buy the free first bank tab, so the bank showed only "Empty Slots 0" and nothing could be deposited. Blizzard's own bag windows are now kept out of sight without Embolsao running any of their code, so the game buys that tab again.
+
 ## 1.3.8
 
 - Fixed: on WoW Forever, since the game stopped giving the realm name, a character could show twice in the item tooltips and the alt counts, once with a long realm code after its name ("Podría Astalamedula CAMWOWEU4Realm9RPPvP") and an old count of its bags. The old copy is now known as the same character: only the newest one counts, and the old one is dropped the next time that character logs in.
