@@ -1357,6 +1357,59 @@ local nativeBagFrames = {}
 -- suppression pass across either window is ever in flight at a time.
 local suppressingNativeHide = false
 
+-- The modern bank (Forever, retail): Blizzard's bag frames are kept under a
+-- hidden frame of ours, so the game can open and close them but they never
+-- become visible, and their OnShow/OnHide (Blizzard's and our hooks) never run.
+-- On Forever, Blizzard's bank OnShow opens the bags (OpenAllBags) and then
+-- buys the character's free first tab (PurchaseFirstSlot -> PurchaseBankTab,
+-- protected). Both our hooks running inside that, and the bag state Blizzard's
+-- ContainerFrame_OnHide wrote whenever we hid a visible bag frame from addon
+-- code, tainted it: "Embolsao: ADDON_ACTION_FORBIDDEN -- PurchaseBankTab()",
+-- the free tab never bought, an empty bank pane. A held frame shows and hides
+-- with no Lua at all; we notice from an OnUpdate poll, outside Blizzard's code.
+-- (One table, not several locals: this file is near Lua 5.1's local limit.)
+local nativeHold = {
+    holder = nil,          -- the hidden parent (modern bank only)
+    frames = {},           -- the container frames it can hold
+    originalParents = {},  -- frame -> its parent before we took it
+    lastShown = {},        -- frame -> IsShown() the poll last saw (held frames)
+    released = false,      -- the native bags are wanted visible (a peek)
+}
+
+function nativeHold.IsHeld(bagFrame)
+    return nativeHold.holder ~= nil and bagFrame:GetParent() == nativeHold.holder
+end
+
+-- Only a hidden frame is moved in or out: reparenting a shown one would show
+-- or hide it, running its Blizzard OnShow/OnHide from here.
+function nativeHold.Hold(bagFrame)
+    if not nativeHold.holder or nativeHold.IsHeld(bagFrame) or bagFrame:IsShown() then return end
+    nativeHold.originalParents[bagFrame] = bagFrame:GetParent()
+    bagFrame:SetParent(nativeHold.holder)
+    nativeHold.lastShown[bagFrame] = false
+end
+
+-- The native bags must be seen (the minimap's "Disable Embolsao", or a peek
+-- at Blizzard's own bags): back to their own parent, for as long as that lasts.
+function nativeHold.Release()
+    nativeHold.released = true
+    for _, bagFrame in ipairs(nativeHold.frames) do
+        if nativeHold.IsHeld(bagFrame) then
+            bagFrame:SetParent(nativeHold.originalParents[bagFrame] or UIParent)
+            nativeHold.lastShown[bagFrame] = nil
+        end
+    end
+end
+
+-- Hides a native bag frame from our code. A held one hides without running any
+-- Lua, and the poll is told so it doesn't take that for the game closing it.
+function nativeHold.HideFrame(bagFrame)
+    bagFrame:Hide()
+    if nativeHold.IsHeld(bagFrame) then
+        nativeHold.lastShown[bagFrame] = false
+    end
+end
+
 local function CreateWindow(config)
     local win = {}
     win.searchText = ""
@@ -3529,6 +3582,8 @@ local function CreateWindow(config)
     -- all, it's a full swap instead: closes this window first so the two
     -- don't end up stacked on top of each other.
     function win.OpenNativeBags(bagID)
+        -- (Modern bank: Blizzard's bags are normally held out of sight.)
+        nativeHold.Release()
         -- Modern clients (retail, the Classic "Forever" beta) default to
         -- Blizzard's "Combine all bags" mode, where there is no per-bag
         -- window at all: ToggleBag(id) just toggles the one combined frame
@@ -3691,7 +3746,7 @@ local function CreateWindow(config)
                     end
                     bagFrame:SetFrameStrata("BACKGROUND")
                 elseif not onlyBankFrame then
-                    bagFrame:Hide()
+                    nativeHold.HideFrame(bagFrame)
                 end
             end
         end
@@ -3995,12 +4050,14 @@ end
 -- of them must be put away instead of being taken for a fresh open.
 local closedByToggle = false
 
-local function OnBagFrameShow(self)
+-- fromPoll: a held native bag frame was seen shown by the poll (see nativeHold),
+-- outside the game's code that showed it, so it is taken over right away.
+local function OnBagFrameShow(self, fromPoll)
     if self == _G.BankFrame then HandleBankOpened() end
     local win = GetOwningWindow(self)
     if not win then return end
 
-    if win == bagsWindow and Embolsao:UsesModernBank() then
+    if win == bagsWindow and Embolsao:UsesModernBank() and not fromPoll then
         if closedByToggle then
             bagsWindow.SuppressNativeFrames()
             return
@@ -4040,6 +4097,37 @@ local function IsAnyNativeBagFrameShown()
         end
     end
     return false
+end
+
+-- The modern bank's held bag frames open and close with no script running, so
+-- their changes are picked up here, every frame. Frames let go for a peek are
+-- taken back once all of them are closed again.
+function UI.PollNativeBagFrames()
+    local anyReleasedShown = false
+    for _, bagFrame in ipairs(nativeHold.frames) do
+        if nativeHold.IsHeld(bagFrame) then
+            local shown = bagFrame:IsShown() and true or false
+            if shown ~= nativeHold.lastShown[bagFrame] then
+                nativeHold.lastShown[bagFrame] = shown
+                if shown then
+                    OnBagFrameShow(bagFrame, true)
+                else
+                    OnBagFrameHide(bagFrame)
+                end
+            end
+        elseif bagFrame:IsShown() then
+            anyReleasedShown = true
+        end
+    end
+
+    if Embolsao.db and Embolsao.db.disabled then return end
+    if nativeHold.released then
+        if anyReleasedShown then return end
+        nativeHold.released = false
+    end
+    for _, bagFrame in ipairs(nativeHold.frames) do
+        nativeHold.Hold(bagFrame)
+    end
 end
 
 -- Undoes the off-screen trick from win.SuppressNativeFrames above -- called
@@ -4190,10 +4278,14 @@ function UI:SetDisabled(disabled)
     if disabled then
         bagsWindow.Hide()
         bankWindow.Hide()
-    elseif IsAnyNativeBagFrameShown() then
-        for _, bagFrame in ipairs(nativeBagFrames) do
-            bagFrame:Hide()
+        nativeHold.Release()
+    else
+        if IsAnyNativeBagFrameShown() then
+            for _, bagFrame in ipairs(nativeBagFrames) do
+                bagFrame:Hide()
+            end
         end
+        nativeHold.released = false
     end
 end
 
@@ -4337,11 +4429,25 @@ local function InstallBagFrameHooks()
             table.insert(nativeBagFrames, bagFrame)
             bagFrame:HookScript("OnShow", OnBagFrameShow)
             bagFrame:HookScript("OnHide", OnBagFrameHide)
+            if bagFrame ~= _G.BankFrame then
+                table.insert(nativeHold.frames, bagFrame)
+            end
         end
     end
 
     if foundAny then
         hooksInstalled = true
+        -- The modern bank: Blizzard's bags are held out of sight (see
+        -- nativeHold). Never the BankFrame: the bank's data only loads while
+        -- it is really shown (see SuppressNativeFrames).
+        if Embolsao:UsesModernBank() and #nativeHold.frames > 0 then
+            local holder = CreateFrame("Frame", nil, UIParent)
+            holder:SetAllPoints(UIParent)
+            holder:Hide()
+            nativeHold.holder = holder
+            CreateFrame("Frame", nil, UIParent):SetScript("OnUpdate", UI.PollNativeBagFrames)
+            UI.PollNativeBagFrames()
+        end
         Embolsao:InitBankBagIDs()
         WrapBagToggleFunctions()
     end

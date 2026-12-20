@@ -262,35 +262,88 @@ describe("UI", function()
 
         -- On Forever, Blizzard's bank OnShow opens the bags (OpenAllBags) and
         -- then buys the free first bank tab (PurchaseFirstSlot ->
-        -- PurchaseBankTab, protected). Hiding Blizzard's bags from our OnShow
-        -- hook in between ran their OnHide from addon code, which tainted the
-        -- rest of the bank opening: "Embolsao: ADDON_ACTION_FORBIDDEN --
-        -- PurchaseBankTab()".
-        it("leaves Blizzard's bags alone while the modern bank opens, and takes over just after", function()
-            TestUtils.resetEnvironment()
-            Enum.BankType = { Character = 0, Account = 2 }
-            _G.C_Bank = {
-                FetchPurchasedBankTabIDs = function() return {} end,
-                FetchNextPurchasableBankTabData = function() return { tabCost = 0, canAfford = true } end,
-            }
-            local bags = CreateFrame("Frame", "ContainerFrame1")
-            bags:Hide()
-            local bank = CreateFrame("Frame", "BankFrame")
-            bank:Hide()
-            local bagsShownAtPurchase
-            bank:SetScript("OnShow", function()
-                bags:Show() -- OpenAllBags(self)
-                bagsShownAtPurchase = bags:IsShown() -- PurchaseFirstSlot()
+        -- PurchaseBankTab, protected). Our hooks on Blizzard's bags running in
+        -- between, and the bag state their OnHide wrote whenever we had hidden
+        -- them from addon code (a vendor, the bags key...), tainted it:
+        -- "Embolsao: ADDON_ACTION_FORBIDDEN -- PurchaseBankTab()", and a new
+        -- character's bank pane stayed empty ("Empty Slots 0").
+        describe("a new character's first visit to the modern bank", function()
+            local bags, bank, blizzardBagScripts, bagScriptsAtPurchase, purchases
+
+            before_each(function()
+                TestUtils.resetEnvironment()
+                Enum.BankType = { Character = 0, Account = 2 }
+                purchases = 0
+                _G.C_Bank = {
+                    FetchPurchasedBankTabIDs = function() return {} end,
+                    FetchNextPurchasableBankTabData = function() return { tabCost = 0, canAfford = true } end,
+                }
+                -- Blizzard's own scripts on its bag frame (ContainerFrame_OnShow
+                -- / _OnHide): whatever runs them from addon code runs them tainted.
+                blizzardBagScripts = 0
+                bags = CreateFrame("Frame", "ContainerFrame1", UIParent)
+                bags:Hide()
+                bags:SetScript("OnShow", function() blizzardBagScripts = blizzardBagScripts + 1 end)
+                bags:SetScript("OnHide", function() blizzardBagScripts = blizzardBagScripts + 1 end)
+                bank = CreateFrame("Frame", "BankFrame", UIParent)
+                bank:Hide()
+                bank:SetScript("OnShow", function()
+                    bags:Show() -- OpenAllBags(self)
+                    -- PurchaseFirstSlot(): nothing of ours may have run by now
+                    bagScriptsAtPurchase = blizzardBagScripts
+                    purchases = purchases + 1
+                end)
+                ns = TestUtils.startAddon()
+                UI = ns.UI
             end)
-            ns = TestUtils.startAddon()
-            UI = ns.UI
 
-            bank:Show()
-            assert.is_true(bagsShownAtPurchase)
+            it("keeps Blizzard's bags out of sight, with none of their scripts run", function()
+                assert.are_not.equal(UIParent, bags:GetParent())
+                bags:Show()
+                assert.is_false(bags:IsVisible())
+                assert.are.equal(0, blizzardBagScripts)
+            end)
 
-            TestUtils.runTimers()
-            assert.is_false(bags:IsShown())
-            assert.is_true(UI.bagsWindow.IsShown())
+            it("takes the bags over after a vendor opened them, without running Blizzard's bag scripts", function()
+                bags:Show() -- OpenAllBags at a vendor
+                UI.PollNativeBagFrames()
+                assert.is_true(UI.bagsWindow.IsShown())
+                assert.is_false(bags:IsShown())
+                UI.PollNativeBagFrames()
+                assert.is_true(UI.bagsWindow.IsShown())
+                assert.are.equal(0, blizzardBagScripts)
+            end)
+
+            it("runs nothing of ours while the bank buys the free tab, and takes over just after", function()
+                -- the bags had been opened (and taken over) before the bank
+                bags:Show()
+                UI.PollNativeBagFrames()
+                UI.bagsWindow.Hide()
+
+                bank:Show()
+                assert.are.equal(1, purchases)
+                assert.are.equal(0, bagScriptsAtPurchase)
+
+                UI.PollNativeBagFrames()
+                TestUtils.runTimers()
+                assert.is_true(ns.AtBank)
+                assert.is_true(UI.bagsWindow.IsShown())
+                assert.is_false(bags:IsShown())
+                assert.are.equal(0, blizzardBagScripts)
+            end)
+
+            it("lets Blizzard's bags be seen while Embolsao is disabled, and takes them back after", function()
+                UI:SetDisabled(true)
+                assert.are.equal(UIParent, bags:GetParent())
+                bags:Show()
+                UI.PollNativeBagFrames()
+                assert.is_true(bags:IsVisible())
+                assert.is_falsy(UI.bagsWindow.IsShown())
+
+                UI:SetDisabled(false)
+                UI.PollNativeBagFrames()
+                assert.are_not.equal(UIParent, bags:GetParent())
+            end)
         end)
     end)
 
