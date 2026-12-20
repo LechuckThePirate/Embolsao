@@ -17,7 +17,7 @@ local FEEDBACK_EMAIL = "lechuckthepirate@gmail.com"
 -- the version bump) on every release, it's shown as-is in the beta notice
 -- popup's changelog box.
 local LATEST_CHANGELOG_TEXT = [[
-- Fixed: on WoW Forever, a character no longer shows twice in the item tooltips and the alt counts, once with a long realm code after its name and an old count of its bags (the game stopped giving the realm name).]]
+- Fixed: on Classic Forever, a new character's first visit to a banker no longer ends in an ADDON_ACTION_FORBIDDEN error with a bank of "Empty Slots 0": the game buys the free first bank tab again.]]
 
 -- Notices for the welcome window, shown ABOVE the changelog -- for things a
 -- player should know about this version that aren't a feature (a known
