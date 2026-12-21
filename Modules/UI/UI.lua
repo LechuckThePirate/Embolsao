@@ -1896,9 +1896,43 @@ local function CreateWindow(config)
         -- keep out of the tabs (one setting for every tab and both panes, off
         -- again whenever the window closes). Struck through = still hidden.
         -- The buttons after the search box hang from it.
+        -- Blizzard's "Clean Up Bags" broom, where the stock bags have it:
+        -- right of the search box. Sorts the real slots (the server does it),
+        -- not our view -- only for clients that can (see Compat's SortBags).
+        if (config.id == "Bags" and Embolsao:CanSortBags())
+            or (config.id == "Bank" and (Embolsao:CanSortBank("PERSONAL") or Embolsao:CanSortBank("WARBAND"))) then
+            local sort = CreateFrame("Button", nil, frame)
+            sort:SetSize(24, 24)
+            sort:SetPoint("LEFT", frame.searchBox, "RIGHT", 6, 0)
+            local hasAtlas = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("bags-button-autosort-up")
+            if hasAtlas then
+                sort:SetNormalAtlas("bags-button-autosort-up")
+                sort:SetPushedAtlas("bags-button-autosort-down")
+            else
+                sort:SetNormalTexture("Interface\\Icons\\INV_Pet_Broom")
+            end
+            sort:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+            sort:SetScript("OnClick", function()
+                PlaySound(SOUNDKIT.UI_BAG_SORTING_01 or SOUNDKIT.IG_MAINMENU_OPTION)
+                if config.id == "Bags" then
+                    Embolsao:SortBags()
+                else
+                    Embolsao:SortBank(Embolsao.BankViewMode)
+                end
+            end)
+            sort:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetText(config.id == "Bags" and L.SORT_BAGS or L.SORT_BANK)
+                GameTooltip:AddLine(L.SORT_BAGS_DESC, 1, 1, 1, true)
+                GameTooltip:Show()
+            end)
+            sort:SetScript("OnLeave", GameTooltip_Hide)
+            frame.sortButton = sort
+        end
+
         local eye = CreateFrame("Button", nil, frame)
         eye:SetSize(22, 22)
-        eye:SetPoint("LEFT", frame.searchBox, "RIGHT", 6, 0)
+        eye:SetPoint("LEFT", frame.sortButton or frame.searchBox, "RIGHT", frame.sortButton and 4 or 6, 0)
         eye.icon = eye:CreateTexture(nil, "ARTWORK")
         eye.icon:SetAllPoints()
         eye.icon:SetTexture("Interface\\AddOns\\Embolsao\\icons\\eye.tga")
@@ -3110,6 +3144,22 @@ local function CreateWindow(config)
         button:SetShown(bankType ~= nil)
     end
 
+    -- The broom only sorts live slots: not another character's saved bags,
+    -- not the offline bank, and not a bank pool this client can't sort.
+    function win.UpdateSortButton()
+        local button = frame and frame.sortButton
+        if not button then return end
+        local enabled
+        if config.id == "Bags" then
+            enabled = not Embolsao.ViewChar
+        else
+            enabled = Embolsao.AtBank and not Embolsao.BankOffline and Embolsao:CanSortBank(Embolsao.BankViewMode)
+        end
+        enabled = enabled and true or false
+        button:SetEnabled(enabled)
+        button:SetAlpha(enabled and 1 or 0.4)
+    end
+
     -- The "Offline Bank" button (bags pane): there while away from a banker,
     -- with something saved to look at, and the bank part enabled at all.
     function win.UpdateOfflineButton()
@@ -3295,6 +3345,7 @@ local function CreateWindow(config)
             win.BuildTabs()
         end
         win.UpdateSelectedTab()
+        win.UpdateSortButton()
 
         local entries = win.GetFilteredEntries()
         local activeTabID = win.GetActiveTab()

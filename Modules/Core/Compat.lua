@@ -326,3 +326,44 @@ function Embolsao:ItemHasNoUse(itemID, info, bagID, slot)
     end
     return true
 end
+
+--------------------------------------------------------------------------
+-- Blizzard's "Clean Up Bags": the server rearranges the real bag slots.
+-- Looked up at call time and by what exists, not by flavor: retail has it,
+-- the modern Classic clients got it later, and the bank's entry point moved
+-- (SortBankBags / SortAccountBankBags until 11.2, SortBank(bankType) since).
+--------------------------------------------------------------------------
+
+local function ContainerFunc(name)
+    return (C_Container and C_Container[name]) or _G[name]
+end
+
+function Embolsao:CanSortBags()
+    return ContainerFunc("SortBags") ~= nil
+end
+
+function Embolsao:SortBags()
+    local sort = ContainerFunc("SortBags")
+    if sort then sort() end
+end
+
+-- mode: Embolsao.BankViewMode ("PERSONAL" or "WARBAND").
+local function BankSorter(mode)
+    local warband = mode == "WARBAND"
+    local sortBank = C_Container and C_Container.SortBank
+    if sortBank and Enum and Enum.BankType then
+        local bankType = warband and Enum.BankType.Account or Enum.BankType.Character
+        return function() sortBank(bankType) end
+    end
+    local legacy = ContainerFunc(warband and "SortAccountBankBags" or "SortBankBags")
+    return legacy
+end
+
+function Embolsao:CanSortBank(mode)
+    return BankSorter(mode) ~= nil
+end
+
+function Embolsao:SortBank(mode)
+    local sort = BankSorter(mode)
+    if sort then sort() end
+end

@@ -321,4 +321,60 @@ describe("Compat", function()
             assert.is_nil(sent)
         end)
     end)
+
+    describe("bag sorting", function()
+        it("sorts the bags with C_Container.SortBags", function()
+            local calls = 0
+            local ns = LoadCompat(nil, function()
+                C_Container.SortBags = function() calls = calls + 1 end
+            end)
+            assert.is_true(ns:CanSortBags())
+            ns:SortBags()
+            assert.are.equal(1, calls)
+        end)
+
+        it("can't sort on a client without the API", function()
+            local ns = LoadCompat(nil, function()
+                C_Container.SortBags = nil
+                _G.SortBags = nil
+            end)
+            assert.is_false(ns:CanSortBags())
+            assert.has_no.errors(function() ns:SortBags() end)
+        end)
+
+        it("sorts the viewed bank by its BankType where SortBank exists", function()
+            local sorted
+            local ns = LoadCompat(nil, function()
+                Enum.BankType = { Character = 0, Account = 2 }
+                C_Container.SortBank = function(bankType) sorted = bankType end
+            end)
+            ns:SortBank("WARBAND")
+            assert.are.equal(2, sorted)
+            ns:SortBank("PERSONAL")
+            assert.are.equal(0, sorted)
+        end)
+
+        it("falls back to the older per-bank calls", function()
+            local personal, warband = 0, 0
+            local ns = LoadCompat(nil, function()
+                C_Container.SortBank = nil
+                C_Container.SortBankBags = function() personal = personal + 1 end
+                C_Container.SortAccountBankBags = function() warband = warband + 1 end
+            end)
+            ns:SortBank("PERSONAL")
+            ns:SortBank("WARBAND")
+            assert.are.same({ 1, 1 }, { personal, warband })
+        end)
+
+        it("can't sort a Warband bank the client has no call for", function()
+            local ns = LoadCompat(nil, function()
+                C_Container.SortBank = nil
+                C_Container.SortBankBags = function() end
+                C_Container.SortAccountBankBags = nil
+                _G.SortAccountBankBags = nil
+            end)
+            assert.is_true(ns:CanSortBank("PERSONAL"))
+            assert.is_false(ns:CanSortBank("WARBAND"))
+        end)
+    end)
 end)
