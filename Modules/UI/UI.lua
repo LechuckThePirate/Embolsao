@@ -1892,10 +1892,6 @@ local function CreateWindow(config)
             win.Refresh()
         end)
 
-        -- The eye: show the items that Hidden Items / gearset "Hide from bags"
-        -- keep out of the tabs (one setting for every tab and both panes, off
-        -- again whenever the window closes). Struck through = still hidden.
-        -- The buttons after the search box hang from it.
         -- Blizzard's "Clean Up Bags" broom, where the stock bags have it:
         -- right of the search box. Sorts the real slots (the server does it),
         -- not our view -- only for clients that can (see Compat's SortBags).
@@ -1930,6 +1926,10 @@ local function CreateWindow(config)
             frame.sortButton = sort
         end
 
+        -- The eye: show the items that Hidden Items / gearset "Hide from bags"
+        -- keep out of the tabs (one setting for every tab and both panes, off
+        -- again whenever the window closes). Struck through = still hidden.
+        -- The buttons after the search box hang from it.
         local eye = CreateFrame("Button", nil, frame)
         eye:SetSize(22, 22)
         eye:SetPoint("LEFT", frame.sortButton or frame.searchBox, "RIGHT", frame.sortButton and 4 or 6, 0)
