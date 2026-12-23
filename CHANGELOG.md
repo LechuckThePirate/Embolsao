@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.0
 
 - New: a "Clean Up Bags" button (the broom) beside the search box, like the game's own bags have: it sorts the real bag slots. The bank pane has one too, for the bank (personal or Warband) on show. Only on clients that can sort, and only for your own live bags and bank.
 

@@ -17,7 +17,7 @@ local FEEDBACK_EMAIL = "lechuckthepirate@gmail.com"
 -- the version bump) on every release, it's shown as-is in the beta notice
 -- popup's changelog box.
 local LATEST_CHANGELOG_TEXT = [[
-- Fixed: on Classic Forever, a new character's first visit to a banker no longer ends in an ADDON_ACTION_FORBIDDEN error with a bank of "Empty Slots 0": the game buys the free first bank tab again.]]
+- New: a "Clean Up Bags" button (the broom) beside the search box, like the one in the game's own bags: it sorts the real bag slots. The bank has its own.]]
 
 -- Notices for the welcome window, shown ABOVE the changelog -- for things a
 -- player should know about this version that aren't a feature (a known
