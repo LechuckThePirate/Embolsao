@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New: a "Clean Up Bags" button (the broom) beside the search box, like the game's own bags have: it sorts the real bag slots. The bank pane has one too, for the bank (personal or Warband) on show. Only on clients that can sort, and only for your own live bags and bank.
+
 ## 1.3.9
 
 - Fixed: on Classic Forever, a new character's first visit to a banker still ended in "Embolsao: ADDON_ACTION_FORBIDDEN -- PurchaseBankTab()": the game didn't get to buy the free first bank tab, so the bank showed only "Empty Slots 0" and nothing could be deposited. Blizzard's own bag windows are now kept out of sight without Embolsao running any of their code, so the game buys that tab again.

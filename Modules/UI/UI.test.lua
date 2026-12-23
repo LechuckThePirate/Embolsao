@@ -105,6 +105,45 @@ describe("UI", function()
         assert.is_false(ns.ShowHiddenItems)
     end)
 
+    describe("the Clean Up Bags button", function()
+        local function SortButton()
+            UI.bagsWindow.OpenDirect()
+            local button = _G.EmbolsaoBagsPane.sortButton
+            if button then
+                button.SetEnabled = function(self, on) self.__enabled = on end
+            end
+            return button
+        end
+
+        it("isn't there on a client that can't sort", function()
+            C_Container.SortBags = nil
+            _G.SortBags = nil
+            assert.is_nil(SortButton())
+        end)
+
+        it("sorts the real bags", function()
+            local sorted = 0
+            C_Container.SortBags = function() sorted = sorted + 1 end
+            local button = SortButton()
+            button.__scripts.OnClick(button, "LeftButton")
+            assert.are.equal(1, sorted)
+        end)
+
+        it("is off while another character's bags are on show", function()
+            C_Container.SortBags = function() end
+            EmbolsaoDB.characterItems = {
+                ["Alt-TestRealm"] = { name = "Alt", class = "MAGE", time = 1,
+                    bagsSnapshot = { bagIDs = { 0 }, bags = { [0] = { n = 1, slots = {} } } } },
+            }
+            local button = SortButton()
+            UI:Refresh()
+            assert.is_true(button.__enabled)
+            UI.ViewCharacter("Alt-TestRealm")
+            UI:Refresh()
+            assert.is_false(button.__enabled)
+        end)
+    end)
+
     it("disabling saves the choice and closes the windows", function()
         UI.bagsWindow.OpenDirect()
         UI:SetDisabled(true)
